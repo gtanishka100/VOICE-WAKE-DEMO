@@ -1,98 +1,158 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import * as Permissions from 'expo-permissions';
+import * as Speech from 'expo-speech';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Voice from 'react-native-voice';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function App() {
+  const [state, setState] = useState('Idle'); 
+  const [text, setText] = useState('');
+  const wakeWord = 'hey thworks';
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
-export default function HomeScreen() {
+  // mic permission
+  useEffect(() => {
+    Permissions.askAsync(Permissions.AUDIO_RECORDING);
+    Voice.onSpeechResults = onSpeechResults;
+    Voice.onSpeechError = onSpeechError;
+
+    return () => {
+      Voice.destroy().then(Voice.removeAllListeners);
+    };
+  }, []);
+
+  const startListening = async () => {
+    try {
+      setState('Listening');
+      animatePulse();
+      await Voice.start('en-US');
+    } catch (e) {
+      console.log(e);
+      setState('Error');
+    }
+  };
+
+const onSpeechResults = (e: any) => {
+  const result = e.value?.[0]?.toLowerCase() || '';
+    console.log('Heard:', result);
+
+    if (state === 'Listening' && result.includes(wakeWord)) {
+      setState('Awake');
+      Speech.speak('I am awake');
+    } else if (state === 'Awake') {
+      setText(result);
+      setState('Result');
+      Speech.speak('Got it');
+    }
+  };
+
+  const onSpeechError = (err: any) => {
+  console.log('Speech error:', err);
+  setState('Error');
+};
+
+
+  const reset = () => {
+    setState('Idle');
+    setText('');
+  };
+
+  const animatePulse = () => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.3,
+          duration: 800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      <Text style={styles.title}>Voice Wake-Up Assistant</Text>
+      <Text style={styles.subtitle}>State: {state}</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {state === 'Idle' && (
+        <TouchableOpacity style={styles.btn} onPress={startListening}>
+          <Text style={styles.btnText}>Start Listening</Text>
+        </TouchableOpacity>
+      )}
+
+      {state === 'Listening' && (
+        <Animated.View style={[styles.circle, { transform: [{ scale: pulseAnim }] }]}>
+          <Text style={styles.listeningText}>🎤 Listening...</Text>
+        </Animated.View>
+      )}
+
+      {state === 'Awake' && (
+        <Text style={styles.awakeText}>👂 I'm Awake — say your command!</Text>
+      )}
+
+      {state === 'Result' && (
+        <View style={styles.resultBox}>
+          <Text style={styles.resultLabel}>You said:</Text>
+          <Text style={styles.resultText}>{text}</Text>
+          <TouchableOpacity style={styles.btn} onPress={reset}>
+            <Text style={styles.btnText}>Reset</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {state === 'Error' && (
+        <>
+          <Text style={{ color: 'red' }}>Something went wrong.</Text>
+          <TouchableOpacity style={styles.btn} onPress={reset}>
+            <Text style={styles.btnText}>Retry</Text>
+          </TouchableOpacity>
+        </>
+      )}
+
+      {state === 'Listening' && <ActivityIndicator style={{ marginTop: 20 }} size="small" />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fefefe' },
+  title: { fontSize: 22, fontWeight: 'bold', marginBottom: 10, color: '#222' },
+  subtitle: { fontSize: 16, marginBottom: 20, color: '#666' },
+  btn: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    marginTop: 10,
+  },
+  btnText: { color: 'white', fontSize: 16 },
+  circle: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: '#cce7ff',
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    marginVertical: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  listeningText: { fontSize: 16, fontWeight: '500', color: '#007AFF' },
+  awakeText: { fontSize: 18, color: '#333', marginTop: 10 },
+  resultBox: { alignItems: 'center', marginTop: 20 },
+  resultLabel: { fontSize: 16, color: '#555' },
+  resultText: { fontSize: 18, fontWeight: '600', marginVertical: 10 },
 });
